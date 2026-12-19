@@ -61,7 +61,8 @@ svg.ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;strok
 .vwrap iframe,.vwrap #yt{position:absolute;inset:0;width:100%;height:100%;border:0}
 .vwrap.idle #yt{visibility:hidden}
 .poster{position:absolute;inset:0;display:none;place-items:center;text-align:center;padding:16px;background:var(--surface);color:var(--muted)}
-.vwrap.idle .poster,.vwrap.broken .poster{display:grid}
+.vwrap.idle .poster,.vwrap.broken .poster,.vwrap.verr .poster{display:grid}
+.poster .btn{margin-top:12px;min-height:44px;padding:0 16px;color:var(--text)}
 .now{background:var(--surface);border-radius:12px;padding:16px;margin-top:16px}
 .now h2{font-size:20px;margin-bottom:4px}
 .now p{margin:0 0 8px}
@@ -187,7 +188,7 @@ dialog.small{width:min(92%,380px)}
     <section class="vcol">
       <div class="vwrap idle" id="vwrap">
         <div id="yt"></div>
-        <div class="poster" id="poster"><div><b id="posterT">No song yet</b><br><span id="posterS">Tap Songs to search for the first one.</span></div></div>
+        <div class="poster" id="poster"><div><b id="posterT">No song yet</b><br><span id="posterS">Tap Songs to search for the first one.</span><div id="posterB"></div></div></div>
       </div>
       <div class="now" id="now"></div>
       <div class="sync" id="syncRow" hidden>
@@ -304,6 +305,7 @@ const slotOf = id => +String(id).split('-').pop();
 
 /* ---------- start screen ---------- */
 $('name').value = store('karaoke-name') || '';
+if (!/^https?:$/.test(location.protocol) || location.origin === 'null') $('startErr').textContent = "Open this page from its https web address. YouTube won't play when the file is opened from your computer or a preview.";
 if (room) { $('goStart').textContent = 'Join room'; $('startLead').textContent = 'You were invited to a karaoke room. Add your name to join.'; }
 try { const n = sessionStorage.getItem('karaoke-notice'); if (n) { sessionStorage.removeItem('karaoke-notice'); $('startErr').textContent = n; } } catch {}
 $('goStart').onclick = () => {
@@ -565,24 +567,36 @@ function loadYT() {
   setTimeout(() => { if (!playerReady) failPlayer(); }, 15000);
 }
 function failPlayer() { if (playerReady) return; playerFailed = true; $('vwrap').classList.add('broken'); $('posterT').textContent = "The video player couldn't load"; $('posterS').textContent = 'Check your connection and reload the page.'; }
+let ytHost = 'https://www.youtube.com', retriedHost = false;
 function makePlayer() {
   const vars = {controls: 0, disablekb: 1, rel: 0, playsinline: 1, modestbranding: 1, fs: 0};
   if (/^https?:$/.test(location.protocol)) vars.origin = location.origin;
-  player = new YT.Player('yt', {width: '100%', height: '100%', playerVars: vars, events: {
-    onReady: () => { playerReady = true; if (st.phase === 'ready' && st.q[0]) cueSong(st.q[0]); },
-    onStateChange: e => { if (e.data === 0 && amSinger() && st.phase === 'playing' && !cdActive) sendOp({op: 'ended'}); renderNow(); },
-    onError: e => {
-      const code = e && e.data, c = st.q[0];
-      if (!c) return;
-      const fatal = [2, 100, 101, 150].includes(code);
-      if (fatal && amSinger()) { sendOp({op: 'blocked', id: c.id}); setTimeout(openSongs, 600); toast("YouTube won't play that one here. Pick another video."); }
-      else if (!fatal && code === 153) toast('YouTube refused to play inside this page. Open the app from its https link.');
-      else if (!fatal && amSinger() && st.phase === 'playing') toast("The video hit a problem. Tap Resume, or skip to the next song.");
-    }
+  playerReady = false;
+  const holder = $('yt') || (() => { const d = h('div', {id: 'yt'}); $('vwrap').prepend(d); return d; })();
+  player = new YT.Player(holder.id, {host: ytHost, width: '100%', height: '100%', playerVars: vars, events: {
+    onReady: () => { playerReady = true; if (st.phase === 'ready' && st.q[0]) cueSong(st.q[0]); else if (st.phase === 'playing' && st.q[0]) { loadedVid = null; syncVideo(false); } },
+    onStateChange: e => { if (e.data === 1) $('vwrap').classList.remove('verr'); if (e.data === 0 && amSinger() && st.phase === 'playing' && !cdActive) sendOp({op: 'ended'}); renderNow(); },
+    onError: onPlayerError
   }});
 }
+function onPlayerError(e) {
+  const code = e && e.data, c = st.q[0];
+  if (!c) return;
+  if (code === 153 && !retriedHost) { // retry once through YouTube's privacy-enhanced embed host
+    retriedHost = true; ytHost = 'https://www.youtube-nocookie.com';
+    try { player.destroy(); } catch {} player = null; playerReady = false; loadedVid = null; makePlayer(); return;
+  }
+  const fatal = [2, 100, 101, 150].includes(code);
+  const text = fatal ? "The owner of this video doesn't allow it in other apps." : code === 153 ? 'YouTube refused to play inside this page.' : `The video hit a problem (error ${code}).`;
+  const vw = $('vwrap'); vw.classList.add('verr'); $('posterT').textContent = text;
+  $('posterS').textContent = fatal ? 'Pick another video.' : code === 153 ? 'Open the app from its https address, not from a file or a preview.' : 'Try again, or pick another video.';
+  const b = $('posterB'); b.textContent = '';
+  b.append(h('a', {class: 'btn', href: 'https://www.youtube.com/watch?v=' + c.vid, target: '_blank', rel: 'noopener'}, 'Open on YouTube'));
+  if (!fatal) b.append(h('button', {class: 'btn', onclick: () => { vw.classList.remove('verr'); loadedVid = null; try { player.loadVideoById(c.vid); } catch {} }}, 'Try again'));
+  if (fatal && amSinger()) { sendOp({op: 'blocked', id: c.id}); setTimeout(openSongs, 600); }
+}
 function cueSong(item) {
-  $('vwrap').classList.remove('idle');
+  $('vwrap').classList.remove('idle', 'verr'); $('posterB').textContent = '';
   if (playerReady) { try { player.cueVideoById(item.vid); loadedVid = item.vid; } catch {} }
 }
 function beginCountdown() {
