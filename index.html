@@ -1,0 +1,760 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0F0F14">
+<title>Lounge Karaoke</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: phone = video on top, faces below, controls pinned at the bottom.
+   Laptop = video on the left, faces in a column on the right. */
+:root{--bg:#0F0F14;--surface:#1B1B24;--surface2:#272734;--text:#F5F5F7;--muted:#B0B0C0;--accent:#FF5C8A;--line:#34344a;--on-accent:#1a0610;color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.5 Inter,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;-webkit-text-size-adjust:100%}
+h1,h2{font-weight:700;line-height:1.25;margin:0 0 8px;text-wrap:balance}
+h1{font-size:32px} h2{font-size:24px}
+p{margin:0 0 16px;color:var(--muted)}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 24px;border-radius:12px;border:1px solid var(--line);background:var(--surface2);font-weight:600}
+.btn.main{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.wide{width:100%}
+.btn:disabled{opacity:.45;cursor:default}
+.link{background:none;border:0;color:var(--muted);text-decoration:underline;padding:12px 0;min-height:48px}
+input[type=text]{width:100%;min-height:48px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--text)}
+label{display:block;font-weight:600;margin:0 0 8px}
+svg.ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+.screen{display:none;max-width:480px;margin:0 auto;padding:max(24px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom));min-height:100%}
+.screen.on{display:block}
+.card{background:var(--surface);border-radius:16px;padding:16px;margin:0 0 16px}
+.steps{margin:0 0 24px;padding-left:24px;color:var(--muted)}
+.steps li{margin-bottom:8px}
+.err{color:#ffb3c6;font-weight:600;min-height:24px;margin:8px 0 0}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>*{flex:1 1 140px}
+.meter{height:12px;border-radius:6px;background:var(--surface2);overflow:hidden;margin:8px 0 16px}
+.meter i{display:block;height:100%;width:0;background:var(--text);transition:width .08s}
+.switch{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;min-height:48px;padding:8px 16px;background:var(--surface);border:1px solid var(--line);border-radius:12px;margin-bottom:8px;text-align:left}
+.switch b{font-weight:600;display:block}
+.switch small{color:var(--muted);display:block}
+.knob{width:48px;height:28px;border-radius:14px;background:var(--surface2);position:relative;flex:none;border:1px solid var(--line)}
+.knob::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--muted);transition:transform .15s}
+.switch[aria-checked=true] .knob{background:var(--accent);border-color:var(--accent)}
+.switch[aria-checked=true] .knob::after{transform:translateX(20px);background:#fff}
+.preview{width:100%;aspect-ratio:4/3;border-radius:12px;background:var(--surface2);object-fit:cover;transform:scaleX(-1);margin-bottom:16px}
+
+/* stage */
+#stage{display:none;height:100dvh;flex-direction:column}
+#stage.on{display:flex}
+.top{display:flex;align-items:center;gap:8px;padding:max(8px,env(safe-area-inset-top)) 16px 8px}
+.top strong{font-size:16px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top .btn{min-height:40px;padding:0 16px}
+.banner{background:var(--surface2);color:var(--text);text-align:center;padding:8px 16px;font-weight:600}
+.body{flex:1;min-height:0;overflow:auto;padding:8px 16px 16px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr);align-content:start}
+.vwrap{position:relative;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden}
+.vwrap iframe,.vwrap #yt{position:absolute;inset:0;width:100%;height:100%;border:0}
+.vwrap.idle #yt{visibility:hidden}
+.poster{position:absolute;inset:0;display:none;place-items:center;text-align:center;padding:16px;background:var(--surface);color:var(--muted)}
+.vwrap.idle .poster,.vwrap.broken .poster{display:grid}
+.now{background:var(--surface);border-radius:12px;padding:16px;margin-top:16px}
+.now h2{font-size:20px;margin-bottom:4px}
+.now p{margin:0 0 8px}
+.count{font-size:64px;font-weight:700;text-align:center;line-height:1;padding:8px 0}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.tools .btn{min-height:48px;flex:1 1 120px}
+.sync{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-top:16px;color:var(--muted);font-size:14px}
+.sync label{margin:0;font-weight:500;font-size:14px;flex:1 1 200px}
+.sync input[type=range]{width:100%;accent-color:var(--accent);height:32px}
+.faces{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-content:start}
+.tile{position:relative;aspect-ratio:4/3;background:var(--surface);border-radius:12px;overflow:hidden;border:2px solid transparent;cursor:pointer;transition:box-shadow .15s}
+.tile.self{cursor:default}
+.tile video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tile video.mirror{transform:scaleX(-1)}
+.tile .ini{position:absolute;inset:0;display:none;place-items:center}
+.tile .ini span{width:44px;height:44px;border-radius:50%;background:var(--surface2);display:grid;place-items:center;font-weight:700;font-size:20px}
+.tile.novid video{visibility:hidden}
+.tile.novid .ini{display:grid}
+.tile.speaking{box-shadow:0 0 0 2px #fff,0 0 16px 2px #ffffff80}
+.tile.singer{border-color:var(--accent)}
+.tile .nm{position:absolute;left:4px;bottom:4px;right:4px;display:flex;gap:4px;align-items:center;font-size:12px;font-weight:600}
+.tile .nm span{background:#000a;border-radius:6px;padding:0 6px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile .nm .sg{background:var(--accent);color:var(--on-accent)}
+.tile .mi{position:absolute;top:4px;right:4px;width:24px;height:24px;border-radius:50%;background:#000a;display:none;place-items:center}
+.tile .mi svg{width:16px;height:16px}
+.tile.mutedmic .mi{display:grid}
+.rbar{position:absolute;inset:auto 4px 28px 4px;display:none;justify-content:center;gap:4px}
+.tile.pick .rbar{display:flex;flex-wrap:wrap}
+.rbar button{width:44px;height:44px;border-radius:50%;border:0;background:#000c;font-size:20px;padding:0}
+.rbar button.rm{width:auto;border-radius:22px;padding:0 12px;font-size:12px;font-weight:600}
+.float{position:absolute;left:50%;bottom:20px;font-size:32px;pointer-events:none;animation:up 1.6s ease-out forwards}
+@keyframes up{from{transform:translate(-50%,0);opacity:1}to{transform:translate(-50%,-60px);opacity:0}}
+.bar{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:8px 16px max(8px,env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--line)}
+.ctl{position:relative;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:0;border-radius:12px;background:var(--surface2);font-size:12px;font-weight:600}
+.ctl.off{background:var(--text);color:var(--bg)}
+.ctl.leave{color:#ffb3c6}
+.ctl .bd{position:absolute;top:4px;right:8px;min-width:20px;height:20px;border-radius:10px;background:var(--accent);color:var(--on-accent);font-size:12px;display:grid;place-items:center;padding:0 4px}
+@media(min-width:900px){
+  .body{grid-template-columns:minmax(0,1fr) 340px;overflow:hidden}
+  .vcol{overflow:auto;min-height:0}
+  .faces{grid-template-columns:repeat(2,minmax(0,1fr));overflow:auto;max-height:100%}
+}
+
+/* bottom sheets */
+dialog{border:0;padding:0;background:var(--surface);color:var(--text);border-radius:16px}
+dialog::backdrop{background:#000a}
+dialog.sheet{margin:auto auto 0;width:min(100%,560px);max-height:85dvh;border-radius:16px 16px 0 0;overflow:auto}
+dialog.small{width:min(92%,380px)}
+.pad{padding:16px 16px max(16px,env(safe-area-inset-bottom))}
+.qi{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+.qi img{width:80px;height:45px;border-radius:6px;object-fit:cover;background:var(--surface2);flex:none}
+.qi .t{flex:1;min-width:0}
+.qi .t b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.qi .t small{color:var(--muted)}
+.qi button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--surface2);padding:0;font-size:16px}
+.qi button:disabled{opacity:.3}
+.empty{text-align:center;color:var(--muted);padding:24px 0}
+.toast{position:fixed;left:16px;right:16px;bottom:calc(88px + env(safe-area-inset-bottom));max-width:440px;margin:0 auto;background:var(--text);color:var(--bg);padding:12px 16px;border-radius:12px;font-weight:600;text-align:center;z-index:50;box-shadow:0 8px 24px #0008}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<!-- 1. START -->
+<main id="start" class="screen on">
+  <h1>Lounge Karaoke</h1>
+  <p id="startLead">Sing with up to six friends. One lead voice at a time, everyone else listening and cheering.</p>
+  <div class="card">
+    <label for="name">Your name</label>
+    <input id="name" type="text" maxlength="16" autocomplete="nickname" placeholder="e.g. Satyam">
+    <p class="err" id="startErr" role="alert"></p>
+    <button class="btn main wide" id="goStart">Create room</button>
+  </div>
+  <ol class="steps">
+    <li>Create a room and send the link to your friends.</li>
+    <li>Everyone does a quick sound check and puts on headphones.</li>
+    <li>Add karaoke videos from YouTube. Songs play in turn.</li>
+  </ol>
+  <button class="link" id="openPrivacy">Privacy</button>
+</main>
+
+<!-- 2. SOUND CHECK -->
+<main id="check" class="screen">
+  <h2>Sound check</h2>
+  <p id="checkLead">Speak and watch the bar move.</p>
+  <div id="micOk">
+    <div class="meter" aria-hidden="true"><i id="meterFill"></i></div>
+  </div>
+  <div id="micBlocked" class="card" hidden>
+    <h2 style="font-size:20px">Allow microphone access</h2>
+    <ol class="steps" style="margin-bottom:16px">
+      <li>Tap the lock icon next to the web address.</li>
+      <li>Open Site settings, then Microphone.</li>
+      <li>Choose Allow, then tap Try again.</li>
+    </ol>
+    <div class="row"><button class="btn main" id="retryMic">Try again</button><button class="btn" id="noMic">Join without a mic</button></div>
+  </div>
+  <video id="preview" class="preview" playsinline muted hidden></video>
+  <button class="switch" id="camSw" role="switch" aria-checked="false"><span><b>Camera</b><small id="camHint">Off. Friends see your initial.</small></span><i class="knob"></i></button>
+  <button class="switch" id="hpSw" role="switch" aria-checked="false"><span><b>I'm wearing headphones</b><small>Needed so the song doesn't echo through your mic. Wired sounds best.</small></span><i class="knob"></i></button>
+  <p class="err" id="checkErr" role="alert"></p>
+  <button class="btn main wide" id="joinBtn">Join</button>
+  <button class="link" id="checkBack">Back</button>
+</main>
+
+<!-- 3. STAGE -->
+<div id="stage">
+  <div class="top">
+    <strong id="roomLabel">Room</strong>
+    <button class="btn" id="invite">Invite</button>
+  </div>
+  <div class="banner" id="banner" hidden></div>
+  <div class="body">
+    <section class="vcol">
+      <div class="vwrap idle" id="vwrap">
+        <div id="yt"></div>
+        <div class="poster" id="poster"><div><b id="posterT">No song yet</b><br><span id="posterS">Tap Songs to add the first one.</span></div></div>
+      </div>
+      <div class="now" id="now"></div>
+      <div class="sync" id="syncRow" hidden>
+        <button class="btn" id="resync">Resync video</button>
+        <label for="timing">Voice timing: <b id="timingVal">0.00 s</b><span style="display:block;color:var(--muted)">If the voice sounds late, move right.</span>
+          <input id="timing" type="range" min="-0.5" max="0.5" step="0.05" value="0"></label>
+      </div>
+    </section>
+    <section class="faces" id="faces" aria-label="Friends in the room"></section>
+  </div>
+  <nav class="bar" aria-label="Controls">
+    <button class="ctl" id="micBtn"></button>
+    <button class="ctl" id="camBtn"></button>
+    <button class="ctl" id="songsBtn"></button>
+    <button class="ctl leave" id="leaveBtn"></button>
+  </nav>
+</div>
+
+<!-- sheets -->
+<dialog id="songs" class="sheet" aria-labelledby="songsT">
+  <div class="pad">
+    <div class="row" style="align-items:center;margin-bottom:8px"><h2 id="songsT" style="flex:1;margin:0">Songs</h2><button class="btn" id="songsClose" style="flex:0 0 auto">Done</button></div>
+    <label for="songUrl">Paste a YouTube link</label>
+    <div class="row" style="flex-wrap:nowrap"><input id="songUrl" type="text" inputmode="url" autocomplete="off" placeholder="https://youtu.be/…" style="flex:1"><button class="btn main" id="songAdd" style="flex:0 0 auto">Add</button></div>
+    <p class="err" id="songErr" role="alert"></p>
+    <div id="queue"></div>
+  </div>
+</dialog>
+<dialog id="leaveDlg" class="small"><div class="pad"><h2 style="font-size:20px">Leave the room?</h2><p>Your friends keep singing. You can rejoin from the same link.</p><div class="row"><button class="btn" id="leaveNo">Stay</button><button class="btn main" id="leaveYes">Leave</button></div></div></dialog>
+<dialog id="privacy" class="sheet" aria-labelledby="privT"><div class="pad">
+  <h2 id="privT">Privacy</h2>
+  <p>There are no accounts. Your name is kept only in this browser, and nothing is recorded.</p>
+  <p>Voice and video go directly between friends' devices. A free public connection service (PeerJS) sees technical details such as IP addresses while you connect, and your browser may use public relay servers on strict networks.</p>
+  <p>Songs play through YouTube's embedded player, which follows YouTube's terms and privacy policy. This app never downloads or stores videos.</p>
+  <button class="btn wide" id="privClose">Close</button>
+</div></dialog>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+'use strict';
+/* ---------- settings you can change ---------- */
+const CONFIG = {
+  // Optional relay servers for strict networks (see the notes that came with this file).
+  // Example: [{urls:'turn:your.server:3478', username:'user', credential:'pass'}]
+  extraIceServers: []
+};
+
+/* ---------- helpers ---------- */
+const $ = id => document.getElementById(id);
+const h = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (v === true) e.setAttribute(k, '');
+    else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(c));
+  return e;
+};
+const ICONS = {
+  mic:'<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/>',
+  video:'<path d="m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 11"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
+  music:'<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  out:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
+  slash:'<path d="m2 2 20 20"/>'
+};
+const icon = (name, off) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'ic'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = ICONS[name] + (off ? ICONS.slash : ''); return s; };
+const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
+const cleanName = s => String(s || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16);
+let toastTimer;
+function toast(t) { const e = $('toast'); e.textContent = t; e.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => e.hidden = true, 4500); }
+function show(id) { for (const s of document.querySelectorAll('.screen,#stage')) s.classList.remove('on'); $(id).classList.add('on'); scrollTo(0, 0); }
+const ROOM_RE = /^[a-z0-9]{8}$/;
+const makeRoom = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), n => 'abcdefghijklmnopqrstuvwxyz0123456789'[n % 36]).join('');
+function ytId(text) {
+  let t = String(text || '').trim(); if (!t) return null;
+  if (/^[\w-]{11}$/.test(t)) return t;
+  if (!/^https?:\/\//i.test(t)) t = 'https://' + t;
+  try {
+    const u = new URL(t), host = u.hostname.replace(/^(www|m|music)\./, '');
+    let id = null;
+    if (host === 'youtu.be') id = u.pathname.slice(1).split('/')[0];
+    else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+      if (u.pathname === '/watch') id = u.searchParams.get('v');
+      else { const m = u.pathname.match(/^\/(?:shorts|embed|live|v)\/([\w-]{11})/); id = m && m[1]; }
+    }
+    return id && /^[\w-]{11}$/.test(id) ? id : null;
+  } catch { return null; }
+}
+
+/* ---------- state ---------- */
+const invited = (new URLSearchParams(location.search).get('room') || '').toLowerCase();
+let room = ROOM_RE.test(invited) ? invited : '';
+const me = {self: true, name: '', slot: 0, id: '', seq: 0};
+let peer, media = null, ctx, camOn = false, hp = false, noMic = false, micUser = true, micBlocked = false;
+let st = {q: [], phase: 'idle', chorus: false, v: 0};
+const peers = new Map();      // id -> participant
+const conns = new Map();      // id -> open data connection
+let sentStatus = '', player = null, playerReady = false, playerFailed = false;
+let loadedVid = null, lastTick = null, lastSeek = 0, stuckSince = 0, cdActive = false, cdTimer, joined = false;
+const idOf = n => `kr-${room}-${n}`;
+const slotOf = id => +String(id).split('-').pop();
+
+/* ---------- start screen ---------- */
+$('name').value = store('karaoke-name') || '';
+if (room) { $('goStart').textContent = 'Join room'; $('startLead').textContent = 'You were invited to a karaoke room. Add your name to join.'; }
+try { const n = sessionStorage.getItem('karaoke-notice'); if (n) { sessionStorage.removeItem('karaoke-notice'); $('startErr').textContent = n; } } catch {}
+$('goStart').onclick = () => {
+  me.name = cleanName($('name').value);
+  if (!me.name) { $('startErr').textContent = 'Enter your name first.'; $('name').focus(); return; }
+  $('startErr').textContent = ''; store('karaoke-name', me.name);
+  if (!room) room = makeRoom();
+  show('check'); openMedia();
+};
+$('name').addEventListener('keydown', e => { if (e.key === 'Enter') $('goStart').click(); });
+$('openPrivacy').onclick = () => $('privacy').showModal();
+$('privClose').onclick = () => $('privacy').close();
+
+/* ---------- sound check ---------- */
+const VIDEO = {width: {ideal: 320}, height: {ideal: 240}, frameRate: {ideal: 15, max: 20}, facingMode: 'user'};
+const audioTrack = () => media?.getAudioTracks()[0];
+let checkRaf = 0;
+function getCtx() { ctx ||= new (window.AudioContext || window.webkitAudioContext)(); ctx.resume?.(); return ctx; }
+function stopMedia() { cancelAnimationFrame(checkRaf); media?.getTracks().forEach(t => t.stop()); media = null; }
+async function openMedia() {
+  stopMedia(); getCtx(); micBlocked = false; $('checkErr').textContent = '';
+  // headphones on: switch off the speech filters, which damage singing
+  const audio = {echoCancellation: !hp, noiseSuppression: !hp, autoGainControl: !hp};
+  const tries = camOn ? [{audio, video: VIDEO}, {audio}] : [{audio}];
+  for (const t of tries) {
+    try { media = await navigator.mediaDevices.getUserMedia(t); if (camOn && !t.video) { camOn = false; toast('The camera is blocked, so you will join with it off.'); } break; } catch {}
+  }
+  micBlocked = !media;
+  if (media) {} else media = null;
+  paintCheck();
+}
+function paintCheck() {
+  $('micBlocked').hidden = !micBlocked; $('micOk').hidden = micBlocked || noMic;
+  $('checkLead').textContent = micBlocked ? 'We could not reach your microphone.' : 'Speak and watch the bar move.';
+  $('camSw').setAttribute('aria-checked', camOn); $('hpSw').setAttribute('aria-checked', hp);
+  $('camHint').textContent = camOn ? 'On. Friends see you.' : 'Off. Friends see your initial.';
+  const pv = $('preview'); pv.hidden = !camOn || !media?.getVideoTracks().length;
+  pv.srcObject = pv.hidden ? null : media; if (!pv.hidden) pv.play().catch(() => {});
+  $('joinBtn').disabled = micBlocked && !noMic;
+  cancelAnimationFrame(checkRaf);
+  if (media?.getAudioTracks().length) {
+    const a = getCtx().createAnalyser(); a.fftSize = 512; const src = ctx.createMediaStreamSource(media); src.connect(a);
+    const d = new Uint8Array(512);
+    const loop = () => { a.getByteTimeDomainData(d); let s = 0; for (const v of d) s += (v - 128) ** 2; $('meterFill').style.width = Math.min(100, Math.sqrt(s / d.length) / 40 * 100) + '%'; checkRaf = requestAnimationFrame(loop); if (!$('check').classList.contains('on')) { cancelAnimationFrame(checkRaf); src.disconnect(); } };
+    loop();
+  }
+}
+$('camSw').onclick = () => { camOn = !camOn; openMedia(); };
+$('hpSw').onclick = () => { hp = !hp; openMedia(); };
+$('retryMic').onclick = openMedia;
+$('noMic').onclick = () => { noMic = true; micBlocked = false; micUser = false; $('micBlocked').hidden = true; $('checkLead').textContent = 'You will join as a listener. You can still cheer and add songs.'; $('joinBtn').disabled = false; };
+$('checkBack').onclick = () => { stopMedia(); show('start'); };
+$('joinBtn').onclick = enterRoom;
+
+/* ---------- connecting ---------- */
+function newPeer(id) {
+  return new Promise((ok, fail) => {
+    const opts = CONFIG.extraIceServers.length ? {config: {iceServers: [{urls: 'stun:stun.l.google.com:19302'}, ...CONFIG.extraIceServers]}} : {};
+    const p = new Peer(id, Object.assign(opts, window.KARAOKE_PEER_OPTS || {})), timer = setTimeout(() => { p.destroy(); fail({type: 'network'}); }, 12000);
+    const bad = e => { clearTimeout(timer); p.destroy(); fail(e); };
+    p.on('open', () => { clearTimeout(timer); p.off('error', bad); ok(p); });
+    p.on('error', bad);
+  });
+}
+async function enterRoom() {
+  getCtx(); $('joinBtn').disabled = true; $('joinBtn').textContent = 'Joining…'; $('checkErr').textContent = '';
+  if (!window.Peer) return joinFail('The connection library did not load. Check your internet and reload.');
+  // each person takes one of six slots, so there is no fixed host and late joiners always find a way in
+  let claimed = null;
+  for (let n = 1; n <= 6 && !claimed; n++) {
+    try { claimed = {p: await newPeer(idOf(n)), n}; }
+    catch (e) { if (e.type === 'unavailable-id') continue; return joinFail('Could not reach the connection service. Check your internet and try again.'); }
+  }
+  if (!claimed) return joinFail('This room is full. If someone just left, wait a minute and try again.');
+  peer = claimed.p; me.slot = claimed.n; me.id = idOf(me.slot);
+  peer.on('connection', c => { c._out = false; setupConn(c); });
+  peer.on('call', onCall);
+  peer.on('error', e => { if (e.type === 'peer-unavailable') probeFin(String(e.message).match(/kr-[a-z0-9]{8}-\d/)?.[0]); });
+  peer.on('disconnected', () => { setBanner('Reconnecting…'); if (!peer.destroyed) peer.reconnect(); });
+  peer.on('open', () => setBanner(''));
+  await probe();
+  me.seq = Math.max(0, ...[...peers.values()].map(r => r.seq)) + 1;
+  joined = true;
+  startStage();
+  for (const r of peers.values()) { sendTo(r, hello()); callPeer(r); }
+  if (!peers.size) toast('Room is ready. Tap Invite to send the link.');
+}
+function joinFail(msg) {
+  $('checkErr').textContent = msg; $('joinBtn').disabled = false; $('joinBtn').textContent = 'Join';
+  if (peer) { peer.destroy(); peer = null; }
+}
+let probeFin = () => {};
+function probe() {
+  return new Promise(done => {
+    const wanted = new Set([1, 2, 3, 4, 5, 6].filter(n => n !== me.slot).map(idOf));
+    let over = false;
+    const finish = () => { if (!over) { over = true; setTimeout(done, 500); } };
+    probeFin = id => { wanted.delete(id); if (!wanted.size) finish(); };
+    for (const id of [...wanted]) { const c = peer.connect(id, {reliable: true, serialization: 'json'}); c._out = true; setupConn(c); c.on('open', () => probeFin(id)); }
+    setTimeout(finish, 6000);
+  });
+}
+const hello = () => ({t: 'hello', name: me.name, seq: me.seq, cam: camOn});
+function setupConn(c) {
+  const id = c.peer;
+  c.on('open', () => {
+    const old = conns.get(id);
+    if (old && old !== c && old.open) {
+      // two people joined at once and both dialled: keep the one started by the lower slot
+      const initiator = x => x._out ? me.slot : slotOf(id);
+      const keep = initiator(c) < initiator(old) ? c : old;
+      const drop = keep === c ? old : c; drop._dead = true; drop.close();
+      if (keep === old) return;
+    }
+    conns.set(id, c);
+    getRec(id);
+    c.send(hello());
+  });
+  c.on('data', m => { try { onData(id, m); } catch (e) { console.error(e); } });
+  c.on('close', () => { if (c._dead || conns.get(id) !== c) return; conns.delete(id); dropPeer(id); });
+  c.on('error', () => {});
+}
+function getRec(id) {
+  let r = peers.get(id);
+  if (!r) { r = {id, slot: slotOf(id), name: '', seq: 0, mic: true, cam: false, stream: null, out: null, inc: null, tile: null}; peers.set(id, r); }
+  return r;
+}
+const sendTo = (r, m) => { const c = conns.get(r.id); if (c?.open) c.send(m); };
+const bcast = m => { for (const c of conns.values()) if (c.open) c.send(m); };
+const people = () => [me, ...[...peers.values()].filter(r => r.seq > 0)];
+const order = () => people().sort((a, b) => a.seq - b.seq || a.slot - b.slot);
+const hostId = () => order()[0]?.id;
+const isHost = () => hostId() === me.id;
+const nameOf = id => id === me.id ? 'You' : peers.get(id)?.name || 'A friend';
+const singerId = () => st.q[0]?.byId;
+const amSinger = () => !!me.id && singerId() === me.id && st.phase !== 'idle';
+
+/* ---------- audio and video between friends ---------- */
+function callPeer(r) {
+  if (!media || !media.getTracks().length || !peer) return;
+  try { r.out?.close(); r.out = peer.call(r.id, media); r.out.on('error', () => {}); } catch {}
+}
+function onCall(c) {
+  c.answer();
+  const r = getRec(c.peer); r.inc?.close(); r.inc = c;
+  c.on('stream', s => { r.stream = s; paintTile(r); });
+  c.on('error', () => {});
+}
+async function setCamera(on) {
+  if (on) {
+    try {
+      const v = await navigator.mediaDevices.getUserMedia({video: VIDEO});
+      media ||= new MediaStream(); media.addTrack(v.getVideoTracks()[0]); camOn = true;
+    } catch { toast('The camera is blocked. Allow it in your browser settings.'); return; }
+  } else { media?.getVideoTracks().forEach(t => { t.stop(); media.removeTrack(t); }); camOn = false; }
+  paintTile(me); for (const r of peers.values()) callPeer(r);
+  sendStatus(true); paintControls();
+}
+function micEffective() { return !!audioTrack() && micUser && (st.phase !== 'playing' || st.chorus || amSinger()); }
+function applyMic() { const t = audioTrack(); if (t) t.enabled = micEffective(); sendStatus(); paintControls(); paintTile(me); }
+function sendStatus(force) {
+  const m = {t: 'status', mic: micEffective(), cam: camOn}, key = JSON.stringify(m);
+  if (key !== sentStatus || force) { sentStatus = key; bcast(m); }
+}
+
+/* ---------- messages ---------- */
+function onData(id, m) {
+  if (!m || typeof m !== 'object') return;
+  const r = getRec(id);
+  switch (m.t) {
+    case 'hello': {
+      const first = !r.seq; r.name = cleanName(m.name) || 'Friend'; r.seq = Math.max(0, Math.floor(+m.seq) || 0); r.cam = !!m.cam;
+      if (r.seq > 0 && first) { if (joined) { callPeer(r); toast(`${r.name} joined`); } }
+      if (joined) { paintTile(r); if (isHost() && r.seq > 0) sendTo(r, {t: 'state', s: st}); renderAll(); }
+      break;
+    }
+    case 'status': r.mic = !!m.mic; r.cam = !!m.cam; paintTile(r); break;
+    case 'state': if (id === hostId()) setState(m.s); break;
+    case 'op': if (isHost()) applyOp(id, m); break;
+    case 'tick': onTick(id, m); break;
+    case 'react': showReaction(String(m.to), String(m.e)); break;
+    case 'toast': if (id === hostId()) toast(String(m.text).slice(0, 120)); break;
+    case 'kick': if (id === hostId()) leaveRoom("The host removed you from the room."); break;
+    case 'bye': { conns.get(id)?.close(); conns.delete(id); dropPeer(id); break; }
+  }
+}
+function dropPeer(id) {
+  const r = peers.get(id); if (!r) return;
+  const wasHost = hostId() === id;
+  r.out?.close(); r.inc?.close(); r.tile?.remove(); meters.delete(id); peers.delete(id);
+  if (r.seq > 0 && joined) {
+    toast(`${r.name} left`);
+    if (isHost()) {
+      if (wasHost) toast("You're now the host.");
+      if (normalize() || wasHost) publish();
+    }
+  }
+  renderAll();
+}
+function sendOp(o) { if (isHost()) applyOp(me.id, o); else { const hid = hostId(), r = peers.get(hid); if (r) sendTo(r, {t: 'op', ...o}); } }
+
+/* ---------- queue (kept by the host, copied to everyone) ---------- */
+function normalize() {
+  let changed = false;
+  while (st.q.length && !people().some(p => p.id === st.q[0].byId)) { st.q.shift(); st.phase = st.q.length ? 'ready' : 'idle'; st.chorus = false; changed = true; }
+  if (!st.q.length && st.phase !== 'idle') { st.phase = 'idle'; changed = true; }
+  return changed;
+}
+function advance() { st.q.shift(); st.phase = st.q.length ? 'ready' : 'idle'; st.chorus = false; normalize(); }
+function applyOp(from, o) {
+  const cur = st.q[0], hostNow = from === me.id || from === hostId();
+  switch (o.op) {
+    case 'add': {
+      if (!/^[\w-]{11}$/.test(o.vid) || st.q.length >= 30) return;
+      st.q.push({id: Math.random().toString(36).slice(2, 9), vid: o.vid, title: String(o.title || '').slice(0, 80), by: nameOf(from) === 'You' ? me.name : nameOf(from), byId: from});
+      if (st.phase === 'idle') st.phase = 'ready';
+      break;
+    }
+    case 'remove': {
+      const i = st.q.findIndex(x => x.id === o.id); if (i < 0) return;
+      if (!(hostNow || st.q[i].byId === from)) return;
+      st.q.splice(i, 1);
+      if (i === 0) { st.phase = st.q.length ? 'ready' : 'idle'; st.chorus = false; }
+      break;
+    }
+    case 'move': {
+      if (!hostNow) return;
+      const i = st.q.findIndex(x => x.id === o.id), j = i + (o.dir < 0 ? -1 : 1);
+      if (i < 1 || j < 1 || j >= st.q.length) return;
+      [st.q[i], st.q[j]] = [st.q[j], st.q[i]]; break;
+    }
+    case 'go': if (cur && cur.byId === from && st.phase === 'ready') st.phase = 'playing'; else return; break;
+    case 'ended': if (cur && cur.byId === from && st.phase === 'playing') advance(); else return; break;
+    case 'skip': if (cur && (hostNow || cur.byId === from)) advance(); else return; break;
+    case 'blocked': if (cur && cur.id === o.id) { advance(); bcast({t: 'toast', text: 'That video cannot be played here. Pick another video.'}); toast('That video cannot be played here. Pick another video.'); } else return; break;
+    case 'chorus': if (cur && st.phase === 'playing' && (hostNow || cur.byId === from)) st.chorus = !!o.on; else return; break;
+    default: return;
+  }
+  normalize(); publish();
+}
+function publish() { st.v++; bcast({t: 'state', s: st}); setState(st); }
+function setState(next) {
+  if (!next || !Array.isArray(next.q)) return;
+  const prev = st;
+  st = {q: next.q.slice(0, 30).map(x => ({id: String(x.id), vid: String(x.vid), title: String(x.title || ''), by: cleanName(x.by), byId: String(x.byId)})), phase: ['idle', 'ready', 'playing'].includes(next.phase) ? next.phase : 'idle', chorus: !!next.chorus, v: +next.v || 0};
+  const a = prev.q[0], b = st.q[0];
+  if (st.phase === 'ready' && b && (prev.phase !== 'ready' || a?.id !== b.id)) cueSong(b);
+  if (st.phase === 'playing' && prev.phase !== 'playing') beginCountdown();
+  if (st.phase !== 'playing' && prev.phase === 'playing') { stopCountdown(); try { player?.stopVideo(); } catch {} lastTick = null; loadedVid = null; }
+  if (st.phase === 'idle') { try { player?.stopVideo(); } catch {} loadedVid = null; }
+  applyMic(); renderAll();
+}
+
+/* ---------- YouTube ---------- */
+function loadYT() {
+  if (window.YT?.Player) return makePlayer();
+  window.onYouTubeIframeAPIReady = makePlayer;
+  const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; s.onerror = () => failPlayer(); document.head.append(s);
+  setTimeout(() => { if (!playerReady) failPlayer(); }, 15000);
+}
+function failPlayer() { if (playerReady) return; playerFailed = true; $('vwrap').classList.add('broken'); $('posterT').textContent = "The video player couldn't load"; $('posterS').textContent = 'Check your connection and reload the page.'; }
+function makePlayer() {
+  const vars = {controls: 0, disablekb: 1, rel: 0, playsinline: 1, modestbranding: 1, fs: 0};
+  if (/^https?:$/.test(location.protocol)) vars.origin = location.origin;
+  player = new YT.Player('yt', {width: '100%', height: '100%', playerVars: vars, events: {
+    onReady: () => { playerReady = true; if (st.phase === 'ready' && st.q[0]) cueSong(st.q[0]); },
+    onStateChange: e => { if (e.data === 0 && amSinger() && st.phase === 'playing' && !cdActive) sendOp({op: 'ended'}); renderNow(); },
+    onError: () => { const c = st.q[0]; if (c && st.phase === 'ready') sendOp({op: 'blocked', id: c.id}); else if (c && st.phase === 'playing' && amSinger()) { toast('This video stopped working.'); sendOp({op: 'skip'}); } }
+  }});
+}
+function cueSong(item) {
+  $('vwrap').classList.remove('idle');
+  if (playerReady) { try { player.cueVideoById(item.vid); loadedVid = item.vid; } catch {} }
+}
+function beginCountdown() {
+  stopCountdown(); cdActive = true; let n = 3; const run = () => {
+    $('now').dataset.cd = n; renderNow();
+    if (n <= 0) { cdActive = false; delete $('now').dataset.cd; renderNow(); if (amSinger() && playerReady) { try { player.seekTo(0, true); player.playVideo(); } catch {} } return; }
+    n--; cdTimer = setTimeout(run, 1000);
+  };
+  n = 3; run();
+}
+function stopCountdown() { clearTimeout(cdTimer); cdActive = false; delete $('now').dataset.cd; }
+setInterval(() => {
+  if (!amSinger() || st.phase !== 'playing' || cdActive || !playerReady) return;
+  try { bcast({t: 'tick', vid: st.q[0].vid, pos: player.getCurrentTime(), s: player.getPlayerState()}); } catch {}
+}, 1000);
+const timing = () => +$('timing').value || 0;
+function onTick(from, m) {
+  if (from !== singerId() || st.phase !== 'playing' || !playerReady || amSinger() || m.vid !== st.q[0]?.vid) return;
+  lastTick = {pos: +m.pos || 0, s: +m.s, at: performance.now()};
+  syncVideo(false);
+}
+// the singer's player is the clock; listeners follow it unless they are within 0.3 s
+function syncVideo(force) {
+  if (!lastTick || !playerReady || cdActive) return;
+  const target = Math.max(0, lastTick.pos + (lastTick.s === 1 ? (performance.now() - lastTick.at) / 1000 : 0) - timing());
+  let cur = 0, now = -1; try { cur = player.getCurrentTime(); now = player.getPlayerState(); } catch { return; }
+  const want = st.q[0]?.vid;
+  if (lastTick.s === 1) {
+    if (loadedVid !== want) { loadedVid = want; lastSeek = performance.now(); stuckSince ||= performance.now(); try { player.loadVideoById({videoId: want, startSeconds: target}); } catch {} return; }
+    if (now !== 1) { if (force || performance.now() - lastSeek > 1500) { lastSeek = performance.now(); player.seekTo(target, true); player.playVideo(); } stuckSince ||= performance.now(); }
+    else { stuckSince = 0; if (Math.abs(cur - target) > 0.3 && (force || performance.now() - lastSeek > 1500)) { lastSeek = performance.now(); player.seekTo(target, true); } }
+  } else if (lastTick.s === 2 && now === 1) { player.pauseVideo(); stuckSince = 0; }
+  $('resync').classList.toggle('main', !!stuckSince && performance.now() - stuckSince > 3000 && now !== 1);
+}
+$('resync').onclick = () => { stuckSince = 0; lastSeek = 0; syncVideo(true); toast('Resyncing…'); };
+$('timing').oninput = () => { $('timingVal').textContent = (timing() > 0 ? '+' : '') + timing().toFixed(2) + ' s'; lastSeek = 0; syncVideo(false); };
+
+/* ---------- stage ---------- */
+function startStage() {
+  show('stage'); $('roomLabel').textContent = `Room ${room}`; $('joinBtn').textContent = 'Join';
+  paintTile(me); applyMic(); renderAll(); loadYT();
+  navigator.wakeLock?.request('screen').catch(() => {});
+  history.replaceState(null, '', location.pathname + '?room=' + room);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && joined) navigator.wakeLock?.request('screen').catch(() => {}); });
+function setBanner(t) { $('banner').hidden = !t; $('banner').textContent = t; }
+const inviteLink = () => /^https?:$/.test(location.protocol) ? `${location.origin}${location.pathname}?room=${room}` : '';
+$('invite').onclick = async () => {
+  const link = inviteLink() || `Room code: ${room}`;
+  if (navigator.share) { try { await navigator.share({title: 'Lounge Karaoke', text: 'Sing with me!', url: inviteLink() || undefined}); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(link); toast(inviteLink() ? 'Invite link copied.' : 'Room code copied.'); } catch { toast(link); }
+};
+
+/* tiles */
+const meters = new Map();
+function makeMeter(stream) {
+  if (!stream?.getAudioTracks().length) return null;
+  const a = getCtx().createAnalyser(); a.fftSize = 512; getCtx().createMediaStreamSource(stream).connect(a);
+  return {a, d: new Uint8Array(512)};
+}
+function level(m) { if (!m) return 0; m.a.getByteTimeDomainData(m.d); let s = 0; for (const v of m.d) s += ((v - 128) / 128) ** 2; return Math.sqrt(s / m.d.length); }
+setInterval(() => {
+  const me0 = meters.get('me'); const mine = me0 && micEffective() && level(me0) > .04;
+  me.tile?.classList.toggle('speaking', !!mine);
+  for (const r of peers.values()) { const m = meters.get(r.id); r.tile?.classList.toggle('speaking', !!m && r.mic && level(m) > .04); }
+}, 120);
+function ensureTile(r) {
+  if (r.tile) return r.tile;
+  const v = h('video', {playsinline: true, autoplay: true});
+  if (r.self) { v.muted = true; v.classList.add('mirror'); }
+  const t = h('div', {class: 'tile' + (r.self ? ' self' : ''), tabindex: r.self ? null : 0, role: r.self ? null : 'button'}, v,
+    h('div', {class: 'ini'}, h('span')), h('div', {class: 'nm'}), h('span', {class: 'mi', title: 'Muted'}, icon('mic', true)), h('div', {class: 'rbar'}));
+  if (!r.self) {
+    const toggle = () => { document.querySelectorAll('.tile.pick').forEach(x => x !== t && x.classList.remove('pick')); t.classList.toggle('pick'); };
+    t.addEventListener('click', e => { if (!e.target.closest('.rbar')) toggle(); });
+    t.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+    const bar = t.querySelector('.rbar');
+    for (const e of ['👏', '🔥', '❤️', '😂']) bar.append(h('button', {'aria-label': 'Send ' + e, onclick: ev => { ev.stopPropagation(); bcast({t: 'react', to: r.id, e}); showReaction(r.id, e); t.classList.remove('pick'); }}, e));
+    bar.append(h('button', {class: 'rm', onclick: ev => { ev.stopPropagation(); if (!isHost()) return; sendTo(r, {t: 'kick'}); t.classList.remove('pick'); toast(`${r.name} was removed.`); setTimeout(() => { conns.get(r.id)?.close(); conns.delete(r.id); dropPeer(r.id); }, 300); }}, 'Remove'));
+  }
+  r.tile = t; return t;
+}
+function paintTile(r) {
+  if (r.self ? !joined : r.seq <= 0) return;
+  const t = ensureTile(r), v = t.querySelector('video'), s = r.self ? media : r.stream;
+  if (v.srcObject !== s) { v.srcObject = s; v.play().catch(() => {}); if (s) { if (r.self) meters.set('me', makeMeter(s)); else meters.set(r.id, makeMeter(s)); } }
+  t.classList.toggle('novid', !(s?.getVideoTracks().length && (r.self ? camOn : r.cam)));
+  t.querySelector('.ini span').textContent = (r.name || '?').trim().slice(0, 1).toUpperCase();
+  const nm = t.querySelector('.nm'); nm.textContent = '';
+  nm.append(h('span', {}, r.self ? `${r.name} (you)` : r.name));
+  if (st.phase !== 'idle' && singerId() === r.id) nm.append(h('span', {class: 'sg'}, 'Singing'));
+  else if (hostId() === r.id) nm.append(h('span', {}, 'Host'));
+  t.classList.toggle('singer', st.phase !== 'idle' && singerId() === r.id);
+  t.classList.toggle('mutedmic', r.self ? !micEffective() : !r.mic);
+  t.querySelector('.rm') && (t.querySelector('.rm').hidden = !isHost());
+}
+function showReaction(to, e) {
+  const r = to === me.id ? me : peers.get(to); if (!r?.tile) return;
+  const f = h('div', {class: 'float'}, e.slice(0, 4)); r.tile.append(f); setTimeout(() => f.remove(), 1700);
+}
+function renderTiles() {
+  const box = $('faces'); for (const r of order()) { paintTile(r); const t = r.tile; if (t && t.parentNode !== box) box.append(t); }
+  const list = order(); list.forEach((r, i) => { if (r.tile && box.children[i] !== r.tile) box.insertBefore(r.tile, box.children[i] || null); });
+}
+
+/* now playing panel and controls */
+function renderNow() {
+  const n = $('now'), c = st.q[0], cd = n.dataset.cd, singer = amSinger(), who = c ? (c.byId === me.id ? 'You' : c.by) : '';
+  n.textContent = '';
+  const vw = $('vwrap'); vw.classList.toggle('idle', st.phase === 'idle');
+  $('syncRow').hidden = st.phase !== 'playing' || singer;
+  if (st.phase === 'idle') {
+    $('posterT').textContent = 'No song yet'; $('posterS').textContent = 'Tap Songs to add the first one.';
+    n.append(h('h2', {}, 'Add the first song'), h('p', {}, 'Paste a karaoke video link from YouTube. Whoever adds a song sings it.'), h('button', {class: 'btn main wide', onclick: openSongs}, 'Add a song'));
+    return;
+  }
+  const title = c.title || 'Karaoke video';
+  if (st.phase === 'ready') {
+    if (singer) n.append(h('h2', {}, 'You are up next'), h('p', {}, title), h('button', {class: 'btn main wide', onclick: () => sendOp({op: 'go'})}, "I'm ready"));
+    else n.append(h('h2', {}, `${who} is getting ready`), h('p', {}, title));
+  } else {
+    if (cd !== undefined && +cd > 0) n.append(h('div', {class: 'count', 'aria-live': 'assertive'}, cd));
+    else n.append(h('h2', {}, singer ? 'You are singing' : `${who} is singing`), h('p', {}, title));
+    if (!singer && st.chorus === false && !micEffective() && audioTrack() && micUser) n.append(h('p', {}, `Mics are paused while ${who} sings. Chorus mode opens everyone's mic.`));
+    if (st.chorus) n.append(h('p', {}, 'Chorus mode is on. Everyone\'s mic is open, so expect messy fun.'));
+    const tools = h('div', {class: 'tools'});
+    if (singer && !cdActive) {
+      let ps = -1; try { ps = player.getPlayerState(); } catch {}
+      tools.append(h('button', {class: 'btn', onclick: () => { try { player.getPlayerState() === 1 ? player.pauseVideo() : player.playVideo(); } catch {} setTimeout(renderNow, 200); }}, ps === 1 ? 'Pause' : 'Resume'));
+    }
+    if (singer || isHost()) {
+      tools.append(h('button', {class: 'btn', 'aria-pressed': st.chorus, onclick: () => sendOp({op: 'chorus', on: !st.chorus})}, st.chorus ? 'Chorus mode: on' : 'Chorus mode'));
+      tools.append(h('button', {class: 'btn', onclick: () => sendOp({op: 'skip'})}, 'Skip song'));
+    }
+    n.append(tools);
+  }
+  if (st.phase === 'ready' && (isHost() || singer)) n.append(h('div', {class: 'tools'}, h('button', {class: 'btn', onclick: () => sendOp({op: 'skip'})}, 'Skip song')));
+}
+function paintControls() {
+  const eff = micEffective(), paused = audioTrack() && micUser && !eff;
+  const label = (btn, ic, text, off) => { btn.textContent = ''; btn.append(icon(ic, off), h('span', {}, text)); btn.classList.toggle('off', !!off); };
+  label($('micBtn'), 'mic', !audioTrack() ? 'No mic' : !micUser ? 'Muted' : paused ? 'Paused' : 'Mic on', !eff);
+  $('micBtn').disabled = !audioTrack(); $('micBtn').setAttribute('aria-pressed', String(!eff));
+  label($('camBtn'), 'video', camOn ? 'Camera on' : 'Camera off', !camOn);
+  label($('songsBtn'), 'music', 'Songs'); if (st.q.length) $('songsBtn').append(h('span', {class: 'bd'}, st.q.length));
+  label($('leaveBtn'), 'out', 'Leave');
+}
+function renderAll() { renderTiles(); renderNow(); paintControls(); if ($('songs').open) renderQueue(); }
+$('micBtn').onclick = () => { micUser = !micUser; applyMic(); };
+$('camBtn').onclick = () => setCamera(!camOn);
+$('songsBtn').onclick = openSongs;
+
+/* songs sheet */
+function openSongs() { renderQueue(); $('songErr').textContent = ''; $('songs').showModal(); }
+$('songsClose').onclick = () => $('songs').close();
+async function title(vid) {
+  try {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 2500);
+    const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent('https://www.youtube.com/watch?v=' + vid)}`, {signal: ctl.signal}); clearTimeout(t);
+    return r.ok ? String((await r.json()).title || '').slice(0, 80) : '';
+  } catch { return ''; }
+}
+$('songAdd').onclick = async () => {
+  const vid = ytId($('songUrl').value);
+  if (!vid) { $('songErr').textContent = "That doesn't look like a YouTube link. Copy it from the YouTube share button."; return; }
+  if (st.q.some(x => x.vid === vid && x.byId === me.id)) { $('songErr').textContent = 'You already added that one.'; return; }
+  $('songErr').textContent = ''; $('songAdd').disabled = true;
+  const tt = await title(vid); $('songAdd').disabled = false;
+  sendOp({op: 'add', vid, title: tt}); $('songUrl').value = ''; toast('Song added to the queue.');
+};
+$('songUrl').addEventListener('keydown', e => { if (e.key === 'Enter') $('songAdd').click(); });
+function renderQueue() {
+  const box = $('queue'); box.textContent = '';
+  if (!st.q.length) { box.append(h('div', {class: 'empty'}, 'Add the first song')); return; }
+  st.q.forEach((x, i) => {
+    const mine = x.byId === me.id, host = isHost();
+    const sub = (i === 0 && st.phase !== 'idle' ? (st.phase === 'playing' ? 'Singing now · ' : 'Up next · ') : '') + (mine ? 'added by you' : 'added by ' + x.by);
+    box.append(h('div', {class: 'qi'},
+      h('img', {src: `https://i.ytimg.com/vi/${x.vid}/mqdefault.jpg`, alt: '', loading: 'lazy'}),
+      h('div', {class: 't'}, h('b', {}, x.title || 'Karaoke video'), h('small', {}, sub)),
+      host && i > 1 ? h('button', {'aria-label': 'Move up', onclick: () => sendOp({op: 'move', id: x.id, dir: -1})}, '↑') : null,
+      host && i > 0 && i < st.q.length - 1 ? h('button', {'aria-label': 'Move down', onclick: () => sendOp({op: 'move', id: x.id, dir: 1})}, '↓') : null,
+      host || mine ? h('button', {'aria-label': 'Remove song', onclick: () => sendOp({op: 'remove', id: x.id})}, '✕') : null));
+  });
+}
+
+/* leaving */
+$('leaveBtn').onclick = () => $('leaveDlg').showModal();
+$('leaveNo').onclick = () => $('leaveDlg').close();
+$('leaveYes').onclick = () => leaveRoom('');
+function leaveRoom(notice) {
+  try { bcast({t: 'bye'}); } catch {}
+  if (notice) try { sessionStorage.setItem('karaoke-notice', notice); } catch {}
+  stopMedia(); setTimeout(() => { try { peer?.destroy(); } catch {} location.replace(location.pathname); }, 250);
+}
+addEventListener('pagehide', () => { try { bcast({t: 'bye'}); } catch {} });
+// browsers may block sound until a tap; the next tap starts everyone's audio
+document.addEventListener('pointerdown', () => { getCtx(); for (const r of peers.values()) r.tile?.querySelector('video')?.play().catch(() => {}); });
+</script>
+</body>
+</html>
