@@ -23,6 +23,7 @@ button{cursor:pointer}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 24px;border-radius:12px;border:1px solid var(--line);background:var(--surface2);font-weight:600}
 .btn.main{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .btn.wide{width:100%}
+a.btn{text-decoration:none;color:var(--text)}
 .btn:disabled{opacity:.45;cursor:default}
 .link{background:none;border:0;color:var(--muted);text-decoration:underline;padding:12px 0;min-height:48px}
 input[type=text]{width:100%;min-height:48px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--text)}
@@ -110,6 +111,15 @@ dialog::backdrop{background:#000a}
 dialog.sheet{margin:auto auto 0;width:min(100%,560px);max-height:85dvh;border-radius:16px 16px 0 0;overflow:auto}
 dialog.small{width:min(92%,380px)}
 .pad{padding:16px 16px max(16px,env(safe-area-inset-bottom))}
+.res{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+.res img{width:96px;height:54px;border-radius:6px;object-fit:cover;background:var(--surface2);flex:none}
+.res .t{flex:1;min-width:0}
+.res .t b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:600;font-size:14px;line-height:1.3}
+.res .t small{color:var(--muted);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.res .btn{min-height:48px;padding:0 16px;flex:none}
+.chip{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 16px;border-radius:24px;border:1px solid var(--line);background:var(--surface2);font-weight:600}
+.chip[aria-pressed=true]{background:var(--text);color:var(--bg)}
+.sub{color:var(--muted);font-size:14px;margin:0 0 8px}
 .qi{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
 .qi img{width:80px;height:45px;border-radius:6px;object-fit:cover;background:var(--surface2);flex:none}
 .qi .t{flex:1;min-width:0}
@@ -177,7 +187,7 @@ dialog.small{width:min(92%,380px)}
     <section class="vcol">
       <div class="vwrap idle" id="vwrap">
         <div id="yt"></div>
-        <div class="poster" id="poster"><div><b id="posterT">No song yet</b><br><span id="posterS">Tap Songs to add the first one.</span></div></div>
+        <div class="poster" id="poster"><div><b id="posterT">No song yet</b><br><span id="posterS">Tap Songs to search for the first one.</span></div></div>
       </div>
       <div class="now" id="now"></div>
       <div class="sync" id="syncRow" hidden>
@@ -200,8 +210,13 @@ dialog.small{width:min(92%,380px)}
 <dialog id="songs" class="sheet" aria-labelledby="songsT">
   <div class="pad">
     <div class="row" style="align-items:center;margin-bottom:8px"><h2 id="songsT" style="flex:1;margin:0">Songs</h2><button class="btn" id="songsClose" style="flex:0 0 auto">Done</button></div>
-    <label for="songUrl">Paste a YouTube link</label>
-    <div class="row" style="flex-wrap:nowrap"><input id="songUrl" type="text" inputmode="url" autocomplete="off" placeholder="https://youtu.be/…" style="flex:1"><button class="btn main" id="songAdd" style="flex:0 0 auto">Add</button></div>
+    <label for="q">Find a song</label>
+    <div class="row" style="flex-wrap:nowrap"><input id="q" type="text" enterkeyhint="search" autocomplete="off" placeholder="Song or artist" style="flex:1"><button class="btn main" id="qGo" style="flex:0 0 auto">Search</button></div>
+    <div style="margin:8px 0"><button class="chip" id="kChip" aria-pressed="true">Karaoke versions</button></div>
+    <p class="err" id="qErr" role="alert" style="min-height:0"></p>
+    <div id="results"></div>
+    <label for="songUrl" style="margin-top:16px">Or paste a YouTube link</label>
+    <div class="row" style="flex-wrap:nowrap"><input id="songUrl" type="text" inputmode="url" autocomplete="off" placeholder="https://youtu.be/…" style="flex:1"><button class="btn" id="songAdd" style="flex:0 0 auto">Add</button></div>
     <p class="err" id="songErr" role="alert"></p>
     <div id="queue"></div>
   </div>
@@ -223,7 +238,11 @@ dialog.small{width:min(92%,380px)}
 const CONFIG = {
   // Optional relay servers for strict networks (see the notes that came with this file).
   // Example: [{urls:'turn:your.server:3478', username:'user', credential:'pass'}]
-  extraIceServers: []
+  extraIceServers: [],
+  // Song search. Paste a YouTube Data API key (free, restrict it to your site's address) for reliable search.
+  // Left empty, the app tries free public search servers, and falls back to a link to YouTube.
+  youtubeApiKey: '',
+  searchServers: ['https://pipedapi.kavin.rocks', 'https://pipedapi.adminforge.de', 'https://api.piped.private.coffee']
 };
 
 /* ---------- helpers ---------- */
@@ -519,7 +538,7 @@ function applyOp(from, o) {
     case 'go': if (cur && cur.byId === from && st.phase === 'ready') st.phase = 'playing'; else return; break;
     case 'ended': if (cur && cur.byId === from && st.phase === 'playing') advance(); else return; break;
     case 'skip': if (cur && (hostNow || cur.byId === from)) advance(); else return; break;
-    case 'blocked': if (cur && cur.id === o.id) { advance(); bcast({t: 'toast', text: 'That video cannot be played here. Pick another video.'}); toast('That video cannot be played here. Pick another video.'); } else return; break;
+    case 'blocked': if (cur && cur.id === o.id) { const msg = `"${(cur.title || 'That video').slice(0, 40)}" can't be played inside this app. ${cur.by} can pick another video.`; advance(); bcast({t: 'toast', text: msg}); toast(msg); } else return; break;
     case 'chorus': if (cur && st.phase === 'playing' && (hostNow || cur.byId === from)) st.chorus = !!o.on; else return; break;
     default: return;
   }
@@ -552,7 +571,14 @@ function makePlayer() {
   player = new YT.Player('yt', {width: '100%', height: '100%', playerVars: vars, events: {
     onReady: () => { playerReady = true; if (st.phase === 'ready' && st.q[0]) cueSong(st.q[0]); },
     onStateChange: e => { if (e.data === 0 && amSinger() && st.phase === 'playing' && !cdActive) sendOp({op: 'ended'}); renderNow(); },
-    onError: () => { const c = st.q[0]; if (c && st.phase === 'ready') sendOp({op: 'blocked', id: c.id}); else if (c && st.phase === 'playing' && amSinger()) { toast('This video stopped working.'); sendOp({op: 'skip'}); } }
+    onError: e => {
+      const code = e && e.data, c = st.q[0];
+      if (!c) return;
+      const fatal = [2, 100, 101, 150].includes(code);
+      if (fatal && amSinger()) { sendOp({op: 'blocked', id: c.id}); setTimeout(openSongs, 600); toast("YouTube won't play that one here. Pick another video."); }
+      else if (!fatal && code === 153) toast('YouTube refused to play inside this page. Open the app from its https link.');
+      else if (!fatal && amSinger() && st.phase === 'playing') toast("The video hit a problem. Tap Resume, or skip to the next song.");
+    }
   }});
 }
 function cueSong(item) {
@@ -669,8 +695,8 @@ function renderNow() {
   const vw = $('vwrap'); vw.classList.toggle('idle', st.phase === 'idle');
   $('syncRow').hidden = st.phase !== 'playing' || singer;
   if (st.phase === 'idle') {
-    $('posterT').textContent = 'No song yet'; $('posterS').textContent = 'Tap Songs to add the first one.';
-    n.append(h('h2', {}, 'Add the first song'), h('p', {}, 'Paste a karaoke video link from YouTube. Whoever adds a song sings it.'), h('button', {class: 'btn main wide', onclick: openSongs}, 'Add a song'));
+    $('posterT').textContent = 'No song yet'; $('posterS').textContent = 'Tap Songs to search for the first one.';
+    n.append(h('h2', {}, 'Add the first song'), h('p', {}, 'Search for a song or paste a YouTube link. Whoever adds a song sings it.'), h('button', {class: 'btn main wide', onclick: openSongs}, 'Add a song'));
     return;
   }
   const title = c.title || 'Karaoke video';
@@ -719,14 +745,71 @@ async function title(vid) {
     return r.ok ? String((await r.json()).title || '').slice(0, 80) : '';
   } catch { return ''; }
 }
+async function embedCheck(vid) {
+  // YouTube's oEmbed answers 401 or 403 when the owner turned embedding off, and 404 for removed videos
+  try {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 3000);
+    const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent('https://www.youtube.com/watch?v=' + vid)}`, {signal: ctl.signal}); clearTimeout(t);
+    if (r.ok) return {ok: true, title: String((await r.json()).title || '').slice(0, 80)};
+    if (r.status === 401 || r.status === 403) return {ok: false, why: "The owner of that video doesn't allow it to play in other apps. Pick another one."};
+    if (r.status === 404) return {ok: false, why: "That video isn't available any more."};
+  } catch {}
+  return {ok: true, title: ''};
+}
+async function addSong(vid, knownTitle, errEl, btn) {
+  if (st.q.some(x => x.vid === vid && x.byId === me.id)) { errEl.textContent = 'You already added that one.'; return false; }
+  if (st.q.length >= 30) { errEl.textContent = 'The queue is full.'; return false; }
+  errEl.textContent = ''; btn.disabled = true;
+  const c = await embedCheck(vid); btn.disabled = false;
+  if (!c.ok) { errEl.textContent = c.why; return false; }
+  sendOp({op: 'add', vid, title: c.title || knownTitle || ''}); toast('Song added to the queue.'); return true;
+}
 $('songAdd').onclick = async () => {
   const vid = ytId($('songUrl').value);
   if (!vid) { $('songErr').textContent = "That doesn't look like a YouTube link. Copy it from the YouTube share button."; return; }
-  if (st.q.some(x => x.vid === vid && x.byId === me.id)) { $('songErr').textContent = 'You already added that one.'; return; }
-  $('songErr').textContent = ''; $('songAdd').disabled = true;
-  const tt = await title(vid); $('songAdd').disabled = false;
-  sendOp({op: 'add', vid, title: tt}); $('songUrl').value = ''; toast('Song added to the queue.');
+  if (await addSong(vid, '', $('songErr'), $('songAdd'))) $('songUrl').value = '';
 };
+/* search */
+let kOn = true;
+$('kChip').onclick = () => { kOn = !kOn; $('kChip').setAttribute('aria-pressed', String(kOn)); if ($('q').value.trim()) runSearch(); };
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter') runSearch(); });
+$('qGo').onclick = runSearch;
+async function jget(url) { const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 5000); try { const r = await fetch(url, {signal: ctl.signal}); if (!r.ok) throw 0; return await r.json(); } finally { clearTimeout(t); } }
+async function searchYT(q) {
+  if (CONFIG.youtubeApiKey) {
+    const d = await jget(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=10&videoEmbeddable=true&videoSyndicated=true&safeSearch=none&q=${encodeURIComponent(q)}&key=${encodeURIComponent(CONFIG.youtubeApiKey)}`);
+    return (d.items || []).map(i => ({vid: i.id.videoId, title: i.snippet.title, by: i.snippet.channelTitle})).filter(x => /^[\w-]{11}$/.test(x.vid));
+  }
+  for (const base of CONFIG.searchServers) {
+    try {
+      const d = await jget(`${base}/search?q=${encodeURIComponent(q)}&filter=videos`);
+      const out = (d.items || []).map(i => ({vid: String(i.url || '').split('v=')[1]?.slice(0, 11), title: i.title, by: i.uploaderName, len: i.duration})).filter(x => /^[\w-]{11}$/.test(x.vid || '') && x.len !== -1);
+      if (out.length) return out.slice(0, 10);
+    } catch {}
+  }
+  throw new Error('nosearch');
+}
+let searchSeq = 0;
+async function runSearch() {
+  const raw = $('q').value.trim(), box = $('results'), err = $('qErr'); if (!raw) return;
+  const q = kOn && !/karaoke/i.test(raw) ? raw + ' karaoke' : raw, my = ++searchSeq;
+  err.textContent = ''; box.textContent = ''; box.append(h('div', {class: 'empty'}, 'Searching…')); $('qGo').disabled = true;
+  try {
+    const list = await searchYT(q); if (my !== searchSeq) return;
+    box.textContent = '';
+    if (!list.length) { box.append(h('div', {class: 'empty'}, 'No songs found. Try another name.')); return; }
+    list.forEach(x => {
+      const btn = h('button', {class: 'btn', 'aria-label': 'Add ' + x.title}, 'Add');
+      btn.onclick = async () => { if (await addSong(x.vid, x.title.slice(0, 80), err, btn)) { btn.textContent = 'Added'; btn.disabled = true; } };
+      box.append(h('div', {class: 'res'}, h('img', {src: `https://i.ytimg.com/vi/${x.vid}/mqdefault.jpg`, alt: '', loading: 'lazy'}), h('div', {class: 't'}, h('b', {}, x.title), h('small', {}, x.by || '')), btn));
+    });
+  } catch {
+    if (my !== searchSeq) return;
+    box.textContent = '';
+    box.append(h('div', {class: 'card'}, h('p', {style: 'margin:0 0 8px'}, "Search isn't available right now."), h('p', {class: 'sub'}, 'Open YouTube, copy the link of the song you want, and paste it below.'),
+      h('a', {class: 'btn wide', href: 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q), target: '_blank', rel: 'noopener'}, 'Search on YouTube')));
+  } finally { if (my === searchSeq) $('qGo').disabled = false; }
+}
 $('songUrl').addEventListener('keydown', e => { if (e.key === 'Enter') $('songAdd').click(); });
 function renderQueue() {
   const box = $('queue'); box.textContent = '';
